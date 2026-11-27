@@ -1,0 +1,27 @@
+.venv/
+__pycache__/
+*.pyc
+
+# kalau dulu pernah pakai SQLite
+attendance.db
+*.db
+
+# data CSV peribadi + backup/tmp (simpan backup sendiri; jangan commit data peribadi)
+data/
+data/*.csv
+data/*.csv.bak
+data/*.csv.tmp
+data/*.bak
+data/*.tmp
+!data/*.example.csv
+!data/README.md
+
+# backup CSV
+backups/
+data-backups/
+
+# secrets / env
+.env
+*.env
+!*.example
+!*.example.json

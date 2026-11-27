@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIM ATTENDENCE</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 1.5rem; color: #111; }
+    h1 { margin-bottom: .25rem; }
+    table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+    th, td { border: 1px solid #ddd; padding: .5rem; text-align: left; vertical-align: top; }
+    th { background: #f3f3f3; }
+    .stat { display: inline-block; margin: .25rem .5rem .25rem 0; padding: .5rem .75rem; background: #f3f3f3; border-radius: .5rem; }
+    form.inline { display: inline; margin: .1rem; }
+    input { padding: .35rem; max-width: 12rem; }
+    button { padding: .35rem .6rem; }
+    .muted { color: #666; }
+    .note { color: #444; font-size: .9em; }
+  </style>
+</head>
+<body>
+  <h1>MIM ATTENDENCE</h1>
+  <p class="muted">Sistem kehadiran harian · SQLite lokal · tiada auth/cloud</p>
+
+  <form method="get" action="{{ url_for('index') }}">
+    <label>Hari: <input type="date" name="day" value="{{ day }}"></label>
+    <button type="submit">Lihat</button>
+  </form>
+
+  <p>
+    <span class="stat">Jumlah orang: {{ total }}</span>
+    <span class="stat">Hadir (check-in): {{ hadir }}</span>
+    <span class="stat">Sudah check-out: {{ keluar }}</span>
+    <a class="stat" href="{{ url_for('report', day=day) }}">Laporan</a>
+    <a class="stat" href="{{ url_for('export_csv') }}">Export CSV</a>
+  </p>
+
+  <h2>Tambah orang</h2>
+  <form method="post" action="{{ url_for('add_person') }}">
+    <input name="name" placeholder="Nama" maxlength="120" required>
+    <input name="role" placeholder="Peranan (pilihan)" maxlength="120">
+    <button type="submit">Tambah</button>
+  </form>
+
+  <h2>Kehadiran {{ day }}</h2>
+  <table>
+    <thead><tr><th>Nama</th><th>Peranan</th><th>Check-in</th><th>Check-out</th><th>Nota</th><th>Tindakan</th></tr></thead>
+    <tbody>
+      {% for p in people %}
+      {% set s = status.get(p['id']) %}
+      <tr>
+        <td>
+          <form class="inline" method="post" action="{{ url_for('edit_person', person_id=p['id']) }}">
+            <input name="name" value="{{ p['name'] }}" maxlength="120" required>
+            <input name="role" value="{{ p['role'] }}" maxlength="120" placeholder="Peranan">
+            <button type="submit">Simpan</button>
+          </form>
+          <form class="inline" method="post" action="{{ url_for('delete_person', person_id=p['id']) }}">
+            <button type="submit">Padam</button>
+          </form>
+        </td>
+        <td>{{ p['role'] }}</td>
+        <td>{{ s['check_in'] if s and s['check_in'] else '—' }}</td>
+        <td>{{ s['check_out'] if s and s['check_out'] else '—' }}</td>
+        <td>
+          <form class="inline" method="post" action="{{ url_for('set_note', person_id=p['id']) }}">
+            <input type="hidden" name="day" value="{{ day }}">
+            <input name="note" value="{{ s['note'] if s and s['note'] else '' }}" maxlength="500" placeholder="Nota">
+            <button type="submit">Nota</button>
+          </form>
+        </td>
+        <td>
+          <form class="inline" method="post" action="{{ url_for('checkin', person_id=p['id']) }}">
+            <input type="hidden" name="day" value="{{ day }}"><button type="submit">Check-in</button>
+          </form>
+          <form class="inline" method="post" action="{{ url_for('checkout', person_id=p['id']) }}">
+            <input type="hidden" name="day" value="{{ day }}"><button type="submit">Check-out</button>
+          </form>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="6">Belum ada orang. Tambah di atas.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>

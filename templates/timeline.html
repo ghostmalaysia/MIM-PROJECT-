@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ms">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Timeline · MIM ATTENDENCE</title>
+<style>body{font-family:system-ui,sans-serif;margin:1.5rem}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ddd;padding:.45rem;text-align:left}th{background:#f3f3f3}.warn{color:#900}</style></head>
+<body>
+<h1>Timeline Waktu Kerja + Lokasi</h1>
+<p><a href="{{ url_for('index') }}">← Kehadiran</a> · <a href="{{ url_for('location_map') }}">Peta</a> · <a href="{{ url_for('payroll_report') }}">Payroll</a></p>
+<p class="warn"><strong>Admin-only + no production auth claim.</strong> Target check in {{ standard_start }}, auto checkout {{ standard_end }} ({{ standard_tz }}); OT selepas {{ standard_end }} <strong>suggested sahaja</strong>; admin `ot.csv approved`; no statutory. Lokasi terakhir dari `location_logs.csv`; GPS no guarantee.</p>
+<form method="get" action="{{ url_for('timeline') }}">
+  <label>Day <input type="date" name="day" value="{{ day }}"></label>
+  <select name="person_id"><option value="">Semua</option>{% for p in people %}<option value="{{ p['id'] }}" {% if person_id == p['id'] %}selected{% endif %}>{{ p['name'] }}</option>{% endfor %}</select>
+  <button type="submit">Tapis</button>
+</form>
+<table>
+<thead><tr><th>Nama</th><th>Day</th><th>Check-in</th><th>Check-out</th><th>Worked h</th><th>Suggested OT h</th><th>Last location</th><th>At</th><th>Event</th></tr></thead>
+<tbody>
+{% for r in rows %}
+<tr>
+<td>{{ r['name'] }}<br>{{ r['role'] }}</td><td>{{ r['day'] }}</td><td>{{ r['check_in'] or '—' }}</td><td>{{ r['check_out'] or '—' }}</td>
+<td>{{ r['worked_hours'] }}</td><td>{{ r['suggested_ot_hours'] }}</td>
+<td>{{ r['last_lat'] }}, {{ r['last_lng'] }} (±{{ r['last_accuracy_m'] }}m)</td><td>{{ r['last_location_at'] }}</td><td>{{ r['last_event'] }}</td>
+</tr>
+{% else %}<tr><td colspan="9">Tiada rekod.</td></tr>{% endfor %}
+</tbody></table>
+</body></html>

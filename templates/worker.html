@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ms">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Worker · MIM ATTENDENCE</title>
+<style>body{font-family:system-ui,sans-serif;margin:1.5rem}.warn{color:#900}button{padding:.6rem}input{padding:.4rem}</style></head>
+<body>
+<h1>Worker Clock + GPS</h1>
+<p class="warn"><strong>GPS sensitif.</strong> Hanya dengan <strong>consent</strong>; admin-only map; no production claim. Perlukan HTTPS/LAN + worker token production. Tiada QR sekarang. Tiada secrets dalam repo. GPS tak dijamin. Target check-in {{ standard_start }}, auto checkout {{ standard_end }}.</p>
+<p>Notice version: <code>{{ notice_version }}</code>. Worker token {{ 'diperlukan' if token_required else 'local mode' }}. Jangan tampal token dalam chat/repo.</p>
+
+<label>Person <select id="person_id">{% for p in people %}<option value="{{ p['id'] }}">{{ p['name'] }}</option>{% endfor %}</select></label><br>
+<label>Worker token <input id="worker_token" type="password" placeholder="MIM_WORKER_TOKEN"></label><br>
+
+<button onclick="consent(true)">Saya setuju GPS tracking</button>
+<button onclick="consent(false)">Saya tarik persetujuan</button>
+<button onclick="clock('clockin')">Check-in</button>
+<button onclick="clock('clockout')">Check-out</button>
+<button onclick="ping()">Kongsi lokasi sekarang</button>
+<pre id="out"></pre>
+
+<script>
+const out=document.getElementById('out');
+const workerToken=()=>document.getElementById('worker_token').value;
+const personId=()=>document.getElementById('person_id').value;
+function log(x){out.textContent=typeof x==='string'?x:JSON.stringify(x,null,2);}
+function headers(){return {'Content-Type':'application/x-www-form-urlencoded','X-MIM-WORKER-TOKEN':workerToken()};}
+function post(path, data){
+  return fetch(path,{method:'POST',headers:headers(),body:new URLSearchParams(data)}).then(async r=>{const j=await r.json();log(j);return j;});
+}
+function consent(yes){post('{{ url_for('worker_consent') }}',{person_id:personId(),consent_gps:yes?'1':'0'});}
+function locationData(extra){
+  return new Promise((resolve)=>{
+    if(!navigator.geolocation){resolve(extra);return;}
+    navigator.geolocation.getCurrentPosition(
+      pos=>resolve({...extra,lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy_m:pos.coords.accuracy}),
+      err=>{log('GPS error: '+err.message);resolve(extra);},
+      {enableHighAccuracy:true,timeout:15000,maximumAge:0}
+    );
+  });
+}
+async function clock(action){
+  const path=action==='clockin'?'{{ url_for('worker_clockin') }}':'{{ url_for('worker_clockout') }}';
+  const data=await locationData({person_id:personId()});
+  post(path,data);
+}
+async function ping(){post('{{ url_for('worker_ping') }}',await locationData({person_id:personId()}));}
+// Periodic tracking HANYA selepas consent; browser permission tetap perlu. Tidak hidden.
+let watchId=null;
+function startPeriodic(){
+  if(!navigator.geolocation){log('tiada GPS');return;}
+  watchId=navigator.geolocation.watchPosition(
+    pos=>post('{{ url_for('worker_ping') }}',{person_id:personId(),lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy_m:pos.coords.accuracy}),
+    err=>log('watch error: '+err.message),
+    {enableHighAccuracy:true,maximumAge:30000,timeout:20000}
+  );
+}
+function stopPeriodic(){if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}}
+</script>
+<p><button onclick="startPeriodic()">Mula periodic GPS (visible)</button> <button onclick="stopPeriodic()">Stop</button></p>
+</body></html>
