@@ -1,30 +1,61 @@
 <!doctype html>
-<html lang="ms">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Worker · MIM ATTENDENCE</title>
-<style>body{font-family:system-ui,sans-serif;margin:1.5rem}.warn{color:#900}button{padding:.6rem}input{padding:.4rem}</style></head>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ t('worker_title') }} · MIM ATTENDENCE</title>
+<style>body{margin:1.5rem}button{padding:.6rem}input,select{padding:.4rem}</style>
+{% include '_pwa_head.html' %}
+</head>
 <body>
-<h1>Worker Clock + GPS</h1>
-<p class="warn"><strong>GPS sensitif.</strong> Hanya dengan <strong>consent</strong>; admin-only map; no production claim. Perlukan HTTPS/LAN + worker token production. Tiada QR sekarang. Tiada secrets dalam repo. GPS tak dijamin. Target check-in {{ standard_start }}, auto checkout {{ standard_end }}.</p>
-<p>Notice version: <code>{{ notice_version }}</code>. Worker token {{ 'diperlukan' if token_required else 'local mode' }}. Jangan tampal token dalam chat/repo.</p>
+<h1>{{ t('worker_title') }}</h1>
+{% include '_nav.html' %}
+<p class="warn"><strong>GPS.</strong> {{ t('gps_warning', start=standard_start, end=standard_end) }}</p>
+<p>{{ t('notice_version') }}: <code>{{ notice_version }}</code>. {{ t('username') }}: {{ session.get('mim_user') }}.</p>
 
-<label>Person <select id="person_id">{% for p in people %}<option value="{{ p['id'] }}">{{ p['name'] }}</option>{% endfor %}</select></label><br>
-<label>Worker token <input id="worker_token" type="password" placeholder="MIM_WORKER_TOKEN"></label><br>
+{% if is_admin %}
+<label>{{ t('select_person') }} <select id="person_id">{% for p in people %}<option value="{{ p['id'] }}" {% if person_id == p['id'] %}selected{% endif %}>{{ p['name'] }}</option>{% endfor %}</select></label><br>
+{% else %}
+<input id="person_id" type="hidden" value="{{ person_id }}">
+<p>{{ t('select_person') }}: {% for p in people %}{% if p['id'] == person_id %}{{ p['name'] }}{% endif %}{% endfor %}</p>
+{% endif %}
 
-<button onclick="consent(true)">Saya setuju GPS tracking</button>
-<button onclick="consent(false)">Saya tarik persetujuan</button>
-<button onclick="clock('clockin')">Check-in</button>
-<button onclick="clock('clockout')">Check-out</button>
-<button onclick="ping()">Kongsi lokasi sekarang</button>
+{% if person_id %}
+<h2>{{ t('current_salary') }} ({{ period_from }} – {{ period_to }})</h2>
+{% if salary_rows %}
+  {% for r in salary_rows %}
+  <p><strong>{{ r.get('currency', 'MYR') }} {{ r.get('gross_pay', '0.00') }}</strong> · {{ t('net_pay') }} {{ r.get('net_pay', r.get('gross_pay', '0.00')) }} · {{ r.get('admin_review_required', 'admin review') }}</p>
+  {% endfor %}
+{% else %}<p>{{ t('no_salary') }}</p>{% endif %}
+{% endif %}
+<p class="warn">{{ t('salary_note') }} <a href="{{ url_for('my_payroll') }}">{{ t('salary_detail') }}</a> · <a href="{{ url_for('my_slip') }}">{{ t('payslip') }}</a></p>
+<p class="muted">{{ t('attendance_auto') }}</p>
+
+<button onclick="consent(true)">{{ t('consent_yes') }}</button>
+<button onclick="consent(false)">{{ t('consent_no') }}</button>
+{% if fallback_clockin %}<p class="warn">{{ t('fallback_warning') }}</p>
+<label>{{ t('fallback_reason') }} <input id="fallback_reason" maxlength="200" placeholder="contoh: Android tiada fingerprint"></label><br>{% endif %}
+<button onclick="clock('clockin', {{ 'true' if fallback_clockin else 'false' }})">{{ t('clock_in_no_fp') if fallback_clockin else t('clock_in') }}</button>
+<button onclick="clock('clockout')">{{ t('clock_out') }}</button>
+<button onclick="ping()">{{ t('share_location') }}</button>
+{% if not passkey_required and not has_passkey %}<p class="muted">{{ t('simple_clockin_note') }}</p>{% endif %}
+{% if passkey_required or has_passkey %}
+<button type="button" id="registerPasskey">{{ t('register_passkey') }}</button>
+<p class="warn">{% if has_passkey %}{{ t('passkey_on') }}{% else %}{{ t('passkey_off') }}{% endif %}</p>
+{% endif %}
 <pre id="out"></pre>
 
+<script src="{{ url_for('static', filename='webauthn.js') }}"></script>
 <script>
 const out=document.getElementById('out');
-const workerToken=()=>document.getElementById('worker_token').value;
+const hasPasskey={{ 'true' if has_passkey else 'false' }};
+const registerBtn=document.getElementById('registerPasskey');
+if(registerBtn) registerBtn.addEventListener('click', async function(){
+  try{log(await window.MIMWebAuthn.registerPasskey());}
+  catch(err){log('{{ t('register_passkey') }}: '+(err.message||err));}
+});
 const personId=()=>document.getElementById('person_id').value;
 function log(x){out.textContent=typeof x==='string'?x:JSON.stringify(x,null,2);}
-function headers(){return {'Content-Type':'application/x-www-form-urlencoded','X-MIM-WORKER-TOKEN':workerToken()};}
 function post(path, data){
-  return fetch(path,{method:'POST',headers:headers(),body:new URLSearchParams(data)}).then(async r=>{const j=await r.json();log(j);return j;});
+  return fetch(path,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(data)}).then(async r=>{const j=await r.json();log(j);return j;});
 }
 function consent(yes){post('{{ url_for('worker_consent') }}',{person_id:personId(),consent_gps:yes?'1':'0'});}
 function locationData(extra){
@@ -32,28 +63,38 @@ function locationData(extra){
     if(!navigator.geolocation){resolve(extra);return;}
     navigator.geolocation.getCurrentPosition(
       pos=>resolve({...extra,lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy_m:pos.coords.accuracy}),
-      err=>{log('GPS error: '+err.message);resolve(extra);},
+      err=>{log('GPS: '+err.message);resolve(extra);},
       {enableHighAccuracy:true,timeout:15000,maximumAge:0}
     );
   });
 }
-async function clock(action){
+async function clock(action, fallback){
   const path=action==='clockin'?'{{ url_for('worker_clockin') }}':'{{ url_for('worker_clockout') }}';
   const data=await locationData({person_id:personId()});
+  if(fallback && action==='clockin'){
+    const reason=document.getElementById('fallback_reason');
+    data.fallback_reason=reason?reason.value:'';
+  }
+  if(action==='clockin' && hasPasskey){
+    try{
+      await window.MIMWebAuthn.biometricUnlock('{{ t('clock_in') }} - MIM ATTENDENCE');
+      data.webauthn_assertion=await window.MIMWebAuthn.clockinAssertion();
+    }catch(err){log('{{ t('fingerprint_failed') }}: '+(err.message||err));return;}
+  }
   post(path,data);
 }
 async function ping(){post('{{ url_for('worker_ping') }}',await locationData({person_id:personId()}));}
-// Periodic tracking HANYA selepas consent; browser permission tetap perlu. Tidak hidden.
 let watchId=null;
 function startPeriodic(){
-  if(!navigator.geolocation){log('tiada GPS');return;}
+  if(!navigator.geolocation){log('GPS');return;}
   watchId=navigator.geolocation.watchPosition(
     pos=>post('{{ url_for('worker_ping') }}',{person_id:personId(),lat:pos.coords.latitude,lng:pos.coords.longitude,accuracy_m:pos.coords.accuracy}),
-    err=>log('watch error: '+err.message),
+    err=>log('watch: '+err.message),
     {enableHighAccuracy:true,maximumAge:30000,timeout:20000}
   );
 }
 function stopPeriodic(){if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}}
 </script>
-<p><button onclick="startPeriodic()">Mula periodic GPS (visible)</button> <button onclick="stopPeriodic()">Stop</button></p>
+<p><button onclick="startPeriodic()">{{ t('start_periodic') }}</button> <button onclick="stopPeriodic()">{{ t('stop') }}</button></p>
+{% include '_pwa_foot.html' %}
 </body></html>

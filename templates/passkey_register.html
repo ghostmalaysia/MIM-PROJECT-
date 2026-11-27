@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t('passkey_register_title') }} · MIM ATTENDENCE</title>
+<style>body{margin:1.5rem;max-width:34rem}button{padding:.6rem 1rem;font-size:1rem}pre{white-space:pre-wrap}</style>
+{% include '_pwa_head.html' %}
+</head>
+<body>
+<h1>{{ t('passkey_register_title') }}</h1>
+{% if required %}<p class="warn">{{ t('mandatory_passkey') }}</p>
+{% else %}<p class="muted">{{ t('optional_passkey') }}</p>{% endif %}
+<p class="muted">{{ t('passkey_hint', user=username) }}</p>
+<p><button type="button" id="doRegister">{{ t('register_now') }}</button> <a href="{{ url_for('worker_page') }}">{{ t('back_to_clock') }}</a> · <a href="{{ url_for('logout') }}">{{ t('logout') }}</a></p>
+<pre id="out"></pre>
+<script src="{{ url_for('static', filename='webauthn.js') }}"></script>
+<script>
+const out = document.getElementById('out');
+document.getElementById('doRegister').addEventListener('click', async function () {
+  out.textContent = '{{ t('registering') }}';
+  try {
+    const result = await window.MIMWebAuthn.registerPasskey();
+    out.textContent = '{{ t('registered') }}';
+    window.location.href = result.redirect || '/worker';
+  } catch (err) {
+    out.textContent = '{{ t('fingerprint_failed') }}: ' + (err.message || err);
+  }
+});
+</script>
+{% include '_pwa_foot.html' %}
+</body>
+</html>

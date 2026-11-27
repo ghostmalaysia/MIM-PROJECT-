@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t('console_title') }} · MIM ATTENDENCE</title>
+<style>
+body{margin:1.5rem}table{font-size:.82em}th,td{white-space:nowrap}.wrap{overflow:auto;max-height:70vh}.stat{display:inline-block;padding:.5rem .8rem;margin:.2rem 0;border-radius:.5rem}
+@media (max-width:800px){.desktop-only{display:none}}
+</style>
+{% include '_pwa_head.html' %}
+</head>
+<body>
+<h1>{{ t('console_title') }}</h1>
+{% include '_nav.html' %}
+<p class="muted">{{ t('console_note') }}</p>
+<p>
+  <span class="stat">{{ t('staff_count') }}: {{ people|length }}</span>
+  <span class="stat">{{ t('attendance_records') }}: {{ attendance_count }}</span>
+  <span class="stat">{{ t('location_logs') }}: {{ logs_count }}</span>
+  <span class="stat">{{ t('account_count') }}: {{ accounts|length }}</span>
+  <a class="stat desktop-only" href="{{ url_for('admin_files') }}">{{ t('files_editor') }}</a>
+  <a class="stat" href="{{ url_for('accounts_page') }}">{{ t('manage_accounts') }}</a>
+  <a class="stat" href="{{ url_for('payroll_report') }}">{{ t('payroll_ui') }}</a>
+</p>
+<h2>{{ t('all_salary') }} ({{ rows|length }})</h2>
+<div class="wrap">
+<table>
+<thead><tr>{% for f in fields %}<th>{{ f }}</th>{% endfor %}</tr></thead>
+<tbody>
+{% for r in rows %}<tr>{% for f in fields %}<td>{{ r.get(f, '') }}</td>{% endfor %}</tr>
+{% else %}<tr><td colspan="{{ fields|length }}">{{ t('no_data') }}</td></tr>{% endfor %}
+</tbody>
+</table>
+</div>
+<h2>{{ t('staff_details_heading') }}</h2>
+<div class="wrap">
+<table>
+<thead><tr><th>{{ t('photo') }}</th><th>ID</th><th>{{ t('name') }}</th><th>{{ t('full_name') }}</th><th>{{ t('ic_no') }}</th><th>{{ t('phone_short') }}</th><th>{{ t('email') }}</th><th>{{ t('bank') }}</th><th>{{ t('bank_account') }}</th><th>{{ t('certificate_short') }}</th><th>{{ t('issued_at') }}</th><th>{{ t('expires_at') }}</th></tr></thead>
+<tbody>
+{% for p in people %}<tr>
+<td>{% if p['photo_file'] %}<img src="{{ url_for('person_photo', person_id=p['id']) }}" alt="{{ p['name'] }}" style="max-width:54px;max-height:54px">{% else %}—{% endif %}</td>
+<td>{{ p['id'] }}</td><td>{{ p['name'] }}</td><td>{{ p['full_name'] }}</td><td>{{ p['ic_no'] }}</td>
+<td>{{ p['phone_no'] }}</td><td>{{ p['email'] }}</td><td>{{ p['bank_name'] }}</td>
+<td>{{ p['bank_account'] }}</td><td>{{ p['certificate_name'] }}</td>
+<td>{{ p['certificate_issued_at'] }}</td><td>{{ p['certificate_expires_at'] }}</td>
+</tr>{% else %}<tr><td colspan="12">{{ t('no_staff') }}</td></tr>{% endfor %}
+</tbody>
+</table>
+</div>
+<p class="warn"><strong>{{ t('admin_power') }}</strong> gaji/OT, kehadiran, akaun dan fail CSV boleh diubah. Perubahan disimpan sebagai `.bak` oleh app, tetapi bukan audit trail penuh. Jangan kongsi console ini.</p>
+{% include '_pwa_foot.html' %}
+</body>
+</html>

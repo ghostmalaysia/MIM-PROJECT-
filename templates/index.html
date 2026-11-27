@@ -1,87 +1,118 @@
 <!doctype html>
-<html lang="ms">
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MIM ATTENDENCE</title>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 1.5rem; color: #111; }
+    body { margin: 1.5rem; }
     h1 { margin-bottom: .25rem; }
-    table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
-    th, td { border: 1px solid #ddd; padding: .5rem; text-align: left; vertical-align: top; }
-    th { background: #f3f3f3; }
-    .stat { display: inline-block; margin: .25rem .5rem .25rem 0; padding: .5rem .75rem; background: #f3f3f3; border-radius: .5rem; }
+    table { margin-top: 1rem; }
+    .stat { display: inline-block; margin: .25rem .5rem .25rem 0; padding: .5rem .75rem; border-radius: .5rem; }
     form.inline { display: inline; margin: .1rem; }
-    input { padding: .35rem; max-width: 12rem; }
-    button { padding: .35rem .6rem; }
-    .muted { color: #666; }
-    .note { color: #444; font-size: .9em; }
+    input { max-width: 12rem; }
   </style>
+  {% include '_pwa_head.html' %}
 </head>
 <body>
   <h1>MIM ATTENDENCE</h1>
-  <p class="muted">Sistem kehadiran harian · SQLite lokal · tiada auth/cloud</p>
+  {% include '_nav.html' %}
+  <p class="muted">{{ t('app_tagline') }}</p>
+  {% if error %}<p class="warn">{{ error }}</p>{% endif %}
 
   <form method="get" action="{{ url_for('index') }}">
-    <label>Hari: <input type="date" name="day" value="{{ day }}"></label>
-    <button type="submit">Lihat</button>
+    <label>{{ t('day') }}: <input type="date" name="day" value="{{ day }}"></label>
+    <button type="submit">{{ t('view') }}</button>
   </form>
 
   <p>
-    <span class="stat">Jumlah orang: {{ total }}</span>
-    <span class="stat">Hadir (check-in): {{ hadir }}</span>
-    <span class="stat">Sudah check-out: {{ keluar }}</span>
-    <a class="stat" href="{{ url_for('report', day=day) }}">Laporan</a>
-    <a class="stat" href="{{ url_for('export_csv') }}">Export CSV</a>
+    <span class="stat">{{ t('total_people') }}: {{ total }}</span>
+    <span class="stat">{{ t('present') }}: {{ hadir }}</span>
+    <span class="stat">{{ t('checked_out') }}: {{ keluar }}</span>
+    <a class="stat" href="{{ url_for('report', day=day) }}">{{ t('report') }}</a>
+    <a class="stat" href="{{ url_for('export_csv') }}">{{ t('export_csv') }}</a>
   </p>
 
-  <h2>Tambah orang</h2>
-  <form method="post" action="{{ url_for('add_person') }}">
-    <input name="name" placeholder="Nama" maxlength="120" required>
-    <input name="role" placeholder="Peranan (pilihan)" maxlength="120">
-    <button type="submit">Tambah</button>
+  {% if is_admin %}
+  <h2>{{ t('add_person') }}</h2>
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('add_person') }}">
+    <input name="name" placeholder="{{ t('name') }}" maxlength="120" required>
+    <input name="role" placeholder="{{ t('role_optional') }}" maxlength="120">
+    <details><summary>{{ t('staff_details') }}</summary>
+      <input name="full_name" placeholder="{{ t('full_name') }}" maxlength="120">
+      <input name="ic_no" placeholder="{{ t('ic_no') }}" maxlength="20">
+      <input name="phone_no" placeholder="{{ t('phone_no') }}" maxlength="20">
+      <input name="email" placeholder="{{ t('email') }}" maxlength="120">
+      <input name="bank_name" placeholder="{{ t('bank') }}" maxlength="120">
+      <input name="bank_account" placeholder="{{ t('bank_account') }}" maxlength="120">
+      <input name="certificate_name" placeholder="{{ t('certificate') }}" maxlength="160">
+      <input type="date" name="certificate_issued_at" title="{{ t('issued_at') }}">
+      <input type="date" name="certificate_expires_at" title="{{ t('expires_at') }}">
+      <label>{{ t('photo') }} <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+      <span class="muted">{{ t('photo_hint') }}</span>
+    </details>
+    <button type="submit">{{ t('add') }}</button>
   </form>
+  {% endif %}
 
-  <h2>Kehadiran {{ day }}</h2>
+  <h2>{{ t('attendance_for') }} {{ day }}</h2>
   <table>
-    <thead><tr><th>Nama</th><th>Peranan</th><th>Check-in</th><th>Check-out</th><th>Nota</th><th>Tindakan</th></tr></thead>
+    <thead><tr><th>{{ t('name') }}</th><th>{{ t('role') }}</th><th>Check-in</th><th>Check-out</th><th>{{ t('note') }}</th>{% if is_admin %}<th>{{ t('action') }}</th>{% endif %}</tr></thead>
     <tbody>
       {% for p in people %}
       {% set s = status.get(p['id']) %}
       <tr>
         <td>
-          <form class="inline" method="post" action="{{ url_for('edit_person', person_id=p['id']) }}">
+          {% if is_admin %}
+          <form class="inline" method="post" enctype="multipart/form-data" action="{{ url_for('edit_person', person_id=p['id']) }}">
             <input name="name" value="{{ p['name'] }}" maxlength="120" required>
-            <input name="role" value="{{ p['role'] }}" maxlength="120" placeholder="Peranan">
-            <button type="submit">Simpan</button>
+            <input name="role" value="{{ p['role'] }}" maxlength="120" placeholder="{{ t('role_optional') }}">
+            <details><summary>{{ t('details') }}</summary>
+              <input name="full_name" value="{{ p['full_name'] }}" maxlength="120" placeholder="{{ t('full_name') }}">
+              <input name="ic_no" value="{{ p['ic_no'] }}" maxlength="20" placeholder="{{ t('ic_no') }}">
+              <input name="phone_no" value="{{ p['phone_no'] }}" maxlength="20" placeholder="{{ t('phone_no') }}">
+              <input name="email" value="{{ p['email'] }}" maxlength="120" placeholder="{{ t('email') }}">
+              <input name="bank_name" value="{{ p['bank_name'] }}" maxlength="120" placeholder="{{ t('bank') }}">
+              <input name="bank_account" value="{{ p['bank_account'] }}" maxlength="120" placeholder="{{ t('bank_account') }}">
+              <input name="certificate_name" value="{{ p['certificate_name'] }}" maxlength="160" placeholder="{{ t('certificate') }}">
+              <input type="date" name="certificate_issued_at" value="{{ p['certificate_issued_at'] }}">
+              <input type="date" name="certificate_expires_at" value="{{ p['certificate_expires_at'] }}">
+              <label>{{ t('photo') }} <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+            </details>
+            <button type="submit">{{ t('save') }}</button>
           </form>
           <form class="inline" method="post" action="{{ url_for('delete_person', person_id=p['id']) }}">
-            <button type="submit">Padam</button>
+            <button type="submit">{{ t('delete') }}</button>
           </form>
+          {% else %}{{ p['name'] }}{% endif %}
         </td>
         <td>{{ p['role'] }}</td>
         <td>{{ s['check_in'] if s and s['check_in'] else '—' }}</td>
         <td>{{ s['check_out'] if s and s['check_out'] else '—' }}</td>
         <td>
+          {{ s['note'] if s and s['note'] else '' }}
+          {% if is_admin %}
           <form class="inline" method="post" action="{{ url_for('set_note', person_id=p['id']) }}">
             <input type="hidden" name="day" value="{{ day }}">
-            <input name="note" value="{{ s['note'] if s and s['note'] else '' }}" maxlength="500" placeholder="Nota">
-            <button type="submit">Nota</button>
+            <input name="note" value="{{ s['note'] if s and s['note'] else '' }}" maxlength="500" placeholder="{{ t('note') }}">
+            <button type="submit">{{ t('note') }}</button>
           </form>
+          {% endif %}
         </td>
-        <td>
+        {% if is_admin %}<td>
           <form class="inline" method="post" action="{{ url_for('checkin', person_id=p['id']) }}">
             <input type="hidden" name="day" value="{{ day }}"><button type="submit">Check-in</button>
           </form>
           <form class="inline" method="post" action="{{ url_for('checkout', person_id=p['id']) }}">
             <input type="hidden" name="day" value="{{ day }}"><button type="submit">Check-out</button>
           </form>
-        </td>
+        </td>{% endif %}
       </tr>
       {% else %}
-      <tr><td colspan="6">Belum ada orang. Tambah di atas.</td></tr>
+      <tr><td colspan="6">{{ t('no_people') }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
+  {% include '_pwa_foot.html' %}
 </body>
 </html>

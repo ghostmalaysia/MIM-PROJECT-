@@ -7,6 +7,9 @@ import unittest
 import check_data
 
 PEOPLE_HEADER = "id,name,role,created_at\n"
+PEOPLE_FULL_HEADER = ("id,name,role,created_at,full_name,ic_no,phone_no,email,bank_name,"
+                      "bank_account,certificate_name,certificate_issued_at,certificate_expires_at,"
+                      "photo_file\n")
 ATT_HEADER = "id,person_id,day,check_in,check_out,note\n"
 
 
@@ -74,6 +77,18 @@ class CheckDataTest(unittest.TestCase):
     def test_non_integer_id(self):
         self._write(people=PEOPLE_HEADER + "x,Ali,,2026-11-27 09:00:00\n")
         self.assertTrue(any("bukan integer" in p for p in check_data.check_data(self.dir)))
+
+    def test_photo_file_must_exist_and_be_safe(self):
+        row = "1,Ali,Staff,2026-11-27 09:00:00,,,,,,,,,,1.png\n"
+        self._write(people=PEOPLE_FULL_HEADER + row)
+        self.assertTrue(any("photo_file tiada" in p for p in check_data.check_data(self.dir)))
+        photos = os.path.join(self.dir, "photos")
+        os.makedirs(photos, exist_ok=True)
+        with open(os.path.join(photos, "1.png"), "wb") as fh:
+            fh.write(b"\x89PNG\r\n\x1a\n")
+        self.assertEqual(check_data.check_data(self.dir), [])
+        self._write(people=PEOPLE_FULL_HEADER + row.replace("1.png", "../escape.png"))
+        self.assertTrue(any("photo_file tidak sah" in p for p in check_data.check_data(self.dir)))
 
 
 if __name__ == "__main__":

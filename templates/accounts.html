@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t('accounts') }} · MIM ATTENDENCE</title>
+<style>body{margin:1.5rem}table{margin-top:1rem}input,select{padding:.3rem}form{display:inline;margin:.15rem 0}</style>
+{% include '_pwa_head.html' %}
+</head>
+<body>
+<h1>{{ t('accounts') }}</h1>
+{% include '_nav.html' %}
+<p class="warn">{{ t('accounts_admin') }} Padam pekerja di `people.csv` tidak auto padam akaun.</p>
+{% if error %}<p class="warn">{{ error }}</p>{% endif %}
+<h2>{{ t('add_account') }}</h2>
+<form method="post" enctype="multipart/form-data">
+  <input type="hidden" name="action" value="add">
+  <input name="username" placeholder="{{ t('username') }}" required minlength="3" maxlength="60">
+  <input name="password" type="password" placeholder="{{ t('password_min') }}" required minlength="8">
+  <select name="role"><option value="worker">worker</option><option value="admin">admin</option></select>
+  <select name="person_id"><option value="">{{ t('new_person') }}</option>{% for p in people %}<option value="{{ p['id'] }}">{{ p['name'] }}</option>{% endfor %}</select>
+  <details><summary>{{ t('staff_new_details') }}</summary>
+    <input name="name" placeholder="{{ t('staff_name_required') }}" maxlength="120">
+    <input name="staff_role" placeholder="{{ t('staff_role') }}" maxlength="120">
+    <input name="full_name" placeholder="{{ t('full_name') }}" maxlength="120">
+    <input name="ic_no" placeholder="{{ t('ic_no') }}" maxlength="20">
+    <input name="phone_no" placeholder="{{ t('phone_no') }}" maxlength="20">
+    <input name="email" placeholder="{{ t('email') }}" maxlength="120">
+    <input name="bank_name" placeholder="{{ t('bank') }}" maxlength="120">
+    <input name="bank_account" placeholder="{{ t('bank_account') }}" maxlength="120">
+    <input name="certificate_name" placeholder="{{ t('certificate') }}" maxlength="160">
+    <input type="date" name="certificate_issued_at" title="{{ t('issued_at') }}">
+    <input type="date" name="certificate_expires_at" title="{{ t('expires_at') }}">
+    <label>{{ t('photo') }} <input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+    <span class="muted">{{ t('photo_hint') }}</span>
+  </details>
+  <button type="submit">{{ t('add') }}</button>
+</form>
+<p class="muted">{{ t('account_hint') }} <a href="{{ url_for('location_map') }}">/map</a>.</p>
+<h2>{{ t('list_accounts') }}</h2>
+<table>
+<thead><tr><th>{{ t('username') }}</th><th>{{ t('role') }}</th><th>Person</th><th>{{ t('created') }}</th><th>{{ t('action') }}</th></tr></thead>
+<tbody>
+{% for a in accounts %}
+<tr>
+  <td>{{ a['username'] }}</td><td>{{ a['role'] }}</td><td>{{ a['person_id'] or '—' }}</td><td>{{ a['created_at'] }}</td>
+  <td>
+    <form method="post"><input type="hidden" name="action" value="reset"><input type="hidden" name="username" value="{{ a['username'] }}"><input name="password" type="password" placeholder="{{ t('new_password') }}" required minlength="8"><button type="submit">{{ t('reset_password') }}</button></form>
+    <form method="post" onsubmit="return confirm('{{ t('delete') }} {{ a['username'] }}?')"><input type="hidden" name="action" value="delete"><input type="hidden" name="username" value="{{ a['username'] }}"><button type="submit">{{ t('delete') }}</button></form>
+  </td>
+</tr>
+{% else %}<tr><td colspan="5">{{ t('no_accounts') }}</td></tr>{% endfor %}
+</tbody>
+</table>
+{% include '_pwa_foot.html' %}
+</body>
+</html>

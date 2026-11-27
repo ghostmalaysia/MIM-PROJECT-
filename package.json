@@ -1,0 +1,39 @@
+{
+  "name": "mim-attendence-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "apk:add": "cap add android",
+    "apk:sync": "cap sync android",
+    "apk:build": "cap sync android && gradle -p android assembleDebug",
+    "desktop": "electron desktop/main.js",
+    "desktop:win": "electron-builder --win --x64",
+    "desktop:dir": "electron-builder --win --dir"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "electron": "^37.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.mim.attendence.admin",
+    "productName": "MIM ATTENDENCE Admin",
+    "files": [
+      "desktop/**/*",
+      "static/icon.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "desktop/config.json",
+        "to": "config.json"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "static/icon.ico"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t('bootstrap_title') }} · MIM ATTENDENCE</title>
+<style>body{margin:1.5rem;max-width:32rem}input{display:block;width:100%;box-sizing:border-box;padding:.5rem;margin:.3rem 0}button{padding:.5rem 1rem}</style>
+{% include '_pwa_head.html' %}
+</head>
+<body>
+<h1>{{ t('bootstrap_title') }}</h1>
+<p class="warn">{{ t('bootstrap_warn') }}</p>
+{% if error %}<p class="warn">{{ error }}</p>{% endif %}
+<form method="post">
+  <label>{{ t('admin_username') }} <input name="username" required minlength="3" maxlength="60"></label>
+  <label>{{ t('password') }} <input name="password" type="password" required minlength="8"></label>
+  <button type="submit">{{ t('create_enter') }}</button>
+</form>
+{% include '_pwa_foot.html' %}
+</body>
+</html>

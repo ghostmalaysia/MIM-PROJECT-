@@ -1,6 +1,6 @@
 """MIM ATTENDENCE - GPS/location tracking + auto checkout + OT (CSV local).
 
-Tiada external map key; app map guna Leaflet + OpenStreetMap (internet tiles).
+App map guna OpenStreetMap/Leaflet (free) atau Google Maps bila API key dari env diset; tiada key dalam repo.
 Privacy: consent + admin-only + retention; tiada production claim.
 """
 

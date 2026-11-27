@@ -1,0 +1,42 @@
+<div id="mim-settings">
+  <label for="mim-lang">{{ t('language') }}</label>
+  <select id="mim-lang">
+    <option value="ms" {% if lang == 'ms' %}selected{% endif %}>Bahasa Melayu</option>
+    <option value="en" {% if lang == 'en' %}selected{% endif %}>English</option>
+  </select>
+  <button type="button" id="mim-theme">{{ t('light') if session.get('mim_theme', 'dark') == 'dark' else t('dark') }}</button>
+</div>
+<script>
+(function () {
+  var langSelect = document.getElementById('mim-lang');
+  var themeButton = document.getElementById('mim-theme');
+  function save(patch) {
+    var body = Object.assign({
+      lang: langSelect.value,
+      theme: document.documentElement.dataset.theme || 'light'
+    }, patch || {});
+    return fetch('/settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify(body)
+    });
+  }
+  function themeLabel() {
+    themeButton.textContent = document.documentElement.dataset.theme === 'dark' ? '{{ t('light') }}' : '{{ t('dark') }}';
+  }
+  themeLabel();
+  langSelect.addEventListener('change', function () {
+    save({ lang: langSelect.value }).then(function () { location.reload(); });
+  });
+  themeButton.addEventListener('click', function () {
+    var next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    localStorage.setItem('mim-theme', next);
+    save({ theme: next }).then(function () { location.reload(); });
+  });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('{{ url_for('static', filename='sw.js') }}').catch(function () {});
+  }
+})();
+</script>

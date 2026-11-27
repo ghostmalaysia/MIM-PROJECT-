@@ -7,19 +7,27 @@ Keluar 0 kalau OK, 1 kalau ada masalah.
 
 import csv
 import os
+import re
 import sys
 from datetime import date, datetime
 
 import payroll
 import tracking
 
-PEOPLE_FIELDS = ["id", "name", "role", "created_at"]
+PEOPLE_BASE_FIELDS = ["id", "name", "role", "created_at"]
+PEOPLE_EXTRA_FIELDS = ["full_name", "ic_no", "phone_no", "email", "bank_name", "bank_account",
+                       "certificate_name", "certificate_issued_at", "certificate_expires_at", "photo_file"]
+PEOPLE_FIELDS = PEOPLE_BASE_FIELDS + PEOPLE_EXTRA_FIELDS
 ATTENDANCE_FIELDS = ["id", "person_id", "day", "check_in", "check_out", "note"]
 MAX_NAME = 120
 MAX_ROLE = 120
 MAX_NOTE = 500
 DAY_FMT = "%Y-%m-%d"
 TIME_FMT = "%Y-%m-%d %H:%M:%S"
+IC_RE = re.compile(r"^[0-9]{6}-?[0-9]{2}-?[0-9]{4}$")
+PHONE_RE = re.compile(r"^[0-9+\-() ]{7,20}$")
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+PHOTO_RE = re.compile(r"^[0-9]{1,10}\.(jpg|png|webp)$")
 
 
 def _read(path, fields, problems, label):
@@ -29,7 +37,7 @@ def _read(path, fields, problems, label):
     with open(path, encoding="utf-8", newline="") as fh:
         reader = csv.DictReader(fh)
         header = reader.fieldnames or []
-        if header != fields:
+        if header != fields and header != fields[:len(header)]:
             problems.append(f"{label}: header salah {header}; perlu {fields}")
         rows = []
         for i, row in enumerate(reader, start=2):  # baris 1 = header
@@ -93,6 +101,21 @@ def check_data(data_dir):
             problems.append(f"people.csv:{lineno} role > {MAX_ROLE}")
         if p["created_at"] and not _valid_time(p["created_at"]):
             problems.append(f"people.csv:{lineno} created_at salah: {p['created_at']!r} (perlu {TIME_FMT})")
+        for field in ("certificate_issued_at", "certificate_expires_at"):
+            if p.get(field) and not _valid_day(p[field]):
+                problems.append(f"people.csv:{lineno} {field} salah: {p[field]!r} (perlu {DAY_FMT})")
+        if p.get("ic_no") and not IC_RE.match(p["ic_no"]):
+            problems.append(f"people.csv:{lineno} ic_no tidak sah: {p['ic_no']!r}")
+        if p.get("phone_no") and not PHONE_RE.match(p["phone_no"]):
+            problems.append(f"people.csv:{lineno} phone_no tidak sah: {p['phone_no']!r}")
+        if p.get("email") and not EMAIL_RE.match(p["email"]):
+            problems.append(f"people.csv:{lineno} email tidak sah: {p['email']!r}")
+        photo = p.get("photo_file", "")
+        if photo:
+            if not PHOTO_RE.match(photo):
+                problems.append(f"people.csv:{lineno} photo_file tidak sah: {photo!r}")
+            elif not os.path.exists(os.path.join(data_dir, "photos", photo)):
+                problems.append(f"people.csv:{lineno} photo_file tiada: photos/{photo}")
 
     person_ids = set(seen_pid)
     seen_att_id = {}

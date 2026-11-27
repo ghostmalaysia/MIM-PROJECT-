@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t('payroll_title') }} · MIM ATTENDENCE</title>
+<style>body{margin:1.5rem}table{margin-top:1rem}.stat{display:inline-block;padding:.5rem .8rem;margin:.2rem 0;border-radius:.5rem}</style>
+{% include '_pwa_head.html' %}
+</head>
+<body>
+<h1>{{ t('salary_status') }}</h1>
+{% include '_nav.html' %}
+<p class="warn">{{ t('salary_warn') }}</p>
+{% if not linked %}<p class="warn">{{ t('unlinked') }}</p>{% endif %}
+<form method="get" action="{{ url_for('my_payroll') }}">
+  <label>{{ t('period_from') }} <input type="date" name="from" value="{{ period_from }}"></label>
+  <label>{{ t('period_to') }} <input type="date" name="to" value="{{ period_to }}"></label>
+  <button type="submit">{{ t('view') }}</button>
+</form>
+{% if rows %}
+{% set r = rows[0] %}
+<p><strong>{{ person['name'] if person else r['name'] }}</strong> · {{ period_from }} – {{ period_to }}</p>
+<p>
+  <span class="stat">{{ t('gross_pay') }}: {{ r['gross_pay'] }} {{ r['currency'] }}</span>
+  <span class="stat">{{ t('days_present') }}: {{ r['days_present'] }}</span>
+  <span class="stat">{{ t('worked_hours') }}: {{ r['worked_hours'] }}</span>
+  <span class="stat">{{ t('approved_ot') }}: {{ r['approved_ot_hours'] }}</span>
+</p>
+<p><a href="{{ url_for('my_slip', **{'from': period_from, 'to': period_to}) }}">{{ t('view_print_slip') }}</a></p>
+<table>
+<thead><tr><th>{{ t('item') }}</th><th>{{ t('value') }}</th></tr></thead>
+<tbody>
+<tr><td>{{ t('salary_type') }}</td><td>{{ r['salary_type'] or '—' }}</td></tr>
+<tr><td>{{ t('base_salary') }}</td><td>{{ r['base_salary'] }} {{ r['currency'] }}</td></tr>
+<tr><td>{{ t('base_pay') }}</td><td>{{ r['base_pay'] }} {{ r['currency'] }}</td></tr>
+<tr><td>{{ t('approved_ot') }}</td><td>{{ r['approved_ot_hours'] }} × {{ r['ot_rate_per_hour'] }} = {{ r['ot_pay'] }} {{ r['currency'] }}</td></tr>
+<tr><td>{{ t('gross_net') }}</td><td><strong>{{ r['gross_pay'] }} {{ r['currency'] }}</strong></td></tr>
+<tr><td>{{ t('suggested_ot') }}</td><td>{{ r['suggested_ot_hours'] }}</td></tr>
+<tr><td>{{ t('unapproved_ot') }}</td><td>{{ r['unapproved_ot_hours'] }}</td></tr>
+<tr><td>{{ t('admin_review') }}</td><td class="warn">{{ r['admin_review_required'] or '—' }}</td></tr>
+<tr><td>{{ t('record') }}</td><td>{{ r['note'] }}</td></tr>
+</tbody>
+</table>
+{% else %}<p>{{ t('no_payroll') }}</p>{% endif %}
+{% include '_pwa_foot.html' %}
+</body>
+</html>

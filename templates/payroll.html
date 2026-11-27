@@ -1,36 +1,28 @@
 <!doctype html>
-<html lang="ms">
+<html lang="{{ lang }}">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Payroll · MIM ATTENDENCE</title>
-  <style>
-    body{font-family:system-ui,sans-serif;margin:1.5rem} table{border-collapse:collapse;width:100%;margin-top:1rem;font-size:.9em}
-    th,td{border:1px solid #ddd;padding:.45rem;text-align:left;vertical-align:top} th{background:#f3f3f3}
-    form.inline{display:inline;margin:.1rem} input{padding:.3rem;max-width:10rem} .muted{color:#666} .warn{color:#900}
-    .stat{display:inline-block;padding:.4rem .6rem;background:#f3f3f3;border-radius:.5rem;margin:.2rem}
-  </style>
+  {% include '_pwa_head.html' %}
 </head>
 <body>
   <h1>Payroll · MIM ATTENDENCE</h1>
-  <p><a href="{{ url_for('index') }}">← Kehadiran</a> · <a href="{{ url_for('export_payroll_csv', **{'from': period_from, 'to': period_to, 'person_id': person_id}) }}">Export Payroll CSV</a></p>
-
-  <p class="warn"><strong>Jujur:</strong> ini <em>salary engine beraturan + admin review</em>, <strong>bukan AI LLM</strong>, <strong>bukan undang-undang</strong>, tiada EPF/SOCSO/EIS/PCB/cukai/cuti; <code>gross_pay</code> = base + OT diluluskan; <code>net=gross</code>; admin semak. <strong>Admin sahaja</strong> masuk gaji/OT; <strong>tiada auth sebenar</strong> sekarang (Termux local 127.0.0.1, jangan expose).</p>
-
+  {% include '_nav.html' %}
+  <p><a href="{{ url_for('index') }}">← {{ t('home') }}</a> · <a href="{{ url_for('export_payroll_csv', **{'from': period_from, 'to': period_to, 'person_id': person_id}) }}">{{ t('export_csv') }} Payroll</a></p>
+  <p class="warn">{{ t('payroll_warning') }}</p>
   <form method="get" action="{{ url_for('payroll_report') }}">
-    <label>Dari <input type="date" name="from" value="{{ period_from }}"></label>
-    <label>Hingga <input type="date" name="to" value="{{ period_to }}"></label>
-    <label>Orang
-      <select name="person_id">
-        <option value="">Semua</option>
+    <label>{{ t('period_from') }} <input type="date" name="from" value="{{ period_from }}"></label>
+    <label>{{ t('period_to') }} <input type="date" name="to" value="{{ period_to }}"></label>
+    <label>{{ t('all') }}
+      <select name="person_id"><option value="">{{ t('all') }}</option>
         {% for p in people %}<option value="{{ p['id'] }}" {% if person_id == p['id'] %}selected{% endif %}>{{ p['name'] }}</option>{% endfor %}
       </select>
     </label>
-    <button type="submit">Kira</button>
+    <button type="submit">{{ t('calculate') }}</button>
   </form>
-
-  <h2>Hasil</h2>
+  <h2>{{ t('results') }}</h2>
   <table>
-    <thead><tr><th>Nama</th><th>Gaji type</th><th>Jam kerja</th><th>Hari</th><th>Base</th><th>Base pay</th><th>OT diluluskan</th><th>OT/jam</th><th>OT pay</th><th>Gross</th><th>Cadangan OT</th><th>Review</th></tr></thead>
+    <thead><tr><th>{{ t('name') }}</th><th>{{ t('salary_type') }}</th><th>{{ t('worked_h') }}</th><th>{{ t('days_present') }}</th><th>{{ t('base_salary') }}</th><th>{{ t('base_pay') }}</th><th>{{ t('approved_ot') }}</th><th>{{ t('ot_rate') }}</th><th>{{ t('ot_pay') }}</th><th>{{ t('gross_pay') }}</th><th>{{ t('suggested_ot_h') }}</th><th>{{ t('admin_review') }}</th></tr></thead>
     <tbody>
       {% for r in rows %}
       <tr>
@@ -40,43 +32,41 @@
         <td>{{ r['base_salary'] }} {{ r['currency'] }}</td><td>{{ r['base_pay'] }}</td>
         <td>{{ r['approved_ot_hours'] }}</td><td>{{ r['ot_rate_per_hour'] }}</td><td>{{ r['ot_pay'] }}</td>
         <td><strong>{{ r['gross_pay'] }} {{ r['currency'] }}</strong></td>
-        <td>{{ r['suggested_ot_hours'] }}{% if r['unapproved_ot_hours'] %} (+{{ r['unapproved_ot_hours'] }} belum lulus){% endif %}</td>
+        <td>{{ r['suggested_ot_hours'] }}{% if r['unapproved_ot_hours'] %} (+{{ r['unapproved_ot_hours'] }}){% endif %}</td>
         <td class="warn">{{ r['admin_review_required'] }}</td>
       </tr>
-      {% else %}<tr><td colspan="12">Tiada data.</td></tr>{% endfor %}
+      {% else %}<tr><td colspan="12">{{ t('no_data') }}</td></tr>{% endfor %}
     </tbody>
   </table>
-
-  <h2>Admin: masuk gaji + OT per jam <span class="muted">(hanya admin; tiada worker UI; auth belum)</span></h2>
-  <h3>Gaji staff</h3>
+  <h2>{{ t('admin_entry') }} <span class="muted">({{ t('admin_only') }})</span></h2>
+  <h3>{{ t('admin_salary') }}</h3>
   <form method="post" action="{{ url_for('admin_set_salary') }}">
     <select name="person_id" required>{% for p in people %}<option value="{{ p['id'] }}">{{ p['name'] }}</option>{% endfor %}</select>
-    <select name="salary_type"><option value="monthly">monthly (flat, no prorate)</option><option value="daily">daily</option><option value="hourly">hourly</option></select>
-    <input name="base_salary" placeholder="Gaji (amount)" required>
-    <input name="ot_rate_per_hour" placeholder="OT per jam" required>
-    <input name="standard_hours_per_day" placeholder="Std jam/hari (8)" value="8">
+    <select name="salary_type"><option value="monthly">{{ t('monthly_note') }}</option><option value="daily">daily</option><option value="hourly">hourly</option></select>
+    <input name="base_salary" placeholder="{{ t('salary_amount') }}" required>
+    <input name="ot_rate_per_hour" placeholder="{{ t('ot_rate') }}" required>
+    <input name="standard_hours_per_day" placeholder="{{ t('standard_hours') }}" value="8">
     <input name="currency" placeholder="MYR" value="MYR">
     <input type="date" name="effective_from">
-    <input name="note" placeholder="Nota admin">
-    <button type="submit">Simpan gaji</button>
+    <input name="note" placeholder="{{ t('record') }}">
+    <button type="submit">{{ t('save_salary') }}</button>
   </form>
-
-  <h3>OT manual admin</h3>
+  <h3>{{ t('admin_ot') }}</h3>
   <form method="post" action="{{ url_for('admin_set_ot', **{'from': period_from, 'to': period_to}) }}">
     <select name="person_id" required>{% for p in people %}<option value="{{ p['id'] }}">{{ p['name'] }}</option>{% endfor %}</select>
     <input type="date" name="day" value="{{ period_to or '' }}">
-    <input name="ot_hours" placeholder="OT jam" value="0">
-    <label><input type="checkbox" name="approved" value="1"> Diluluskan admin</label>
-    <input name="approved_by" placeholder="Admin">
-    <input name="note" placeholder="Nota OT">
-    <button type="submit">Simpan OT</button>
+    <input name="ot_hours" placeholder="{{ t('ot_hours') }}" value="0">
+    <label><input type="checkbox" name="approved" value="1"> {{ t('approved_admin') }}</label>
+    <input name="approved_by" placeholder="{{ t('approved_by') }}">
+    <input name="note" placeholder="{{ t('note_ot') }}">
+    <button type="submit">{{ t('save_ot') }}</button>
   </form>
-
-  <h2>CSV admin <span class="muted">(edit senang; admin sahaja; jangan commit data peribadi)</span></h2>
+  <h2>{{ t('admin_csv') }} <span class="muted">({{ t('admin_only') }})</span></h2>
   <ul>
-    <li><code>data/salary.csv</code>: <code>id,person_id,currency,salary_type,base_salary,ot_rate_per_hour,standard_hours_per_day,effective_from,note</code> (<code>salary.example.csv</code>)</li>
-    <li><code>data/ot.csv</code>: <code>id,person_id,day,ot_hours,approved,approved_by,note</code> (<code>ot.example.csv</code>)</li>
-    <li><code>data/attendance.csv</code> kira jam kerja; <code>check_out</code> kosong tidak dikira; OT hanya dari <code>ot.csv approved=1</code>; <em>cadangan OT</em> tidak auto dibayar.</li>
+    <li><code>data/salary.csv</code>: <code>id,person_id,currency,salary_type,base_salary,ot_rate_per_hour,standard_hours_per_day,effective_from,note</code></li>
+    <li><code>data/ot.csv</code>: <code>id,person_id,day,ot_hours,approved,approved_by,note</code></li>
+    <li><code>data/attendance.csv</code> {{ t('worked_h') }}; <code>check_out</code> kosong tidak dikira; OT hanya <code>ot.csv approved=1</code>.</li>
   </ul>
+  {% include '_pwa_foot.html' %}
 </body>
 </html>

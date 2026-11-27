@@ -1,28 +1,22 @@
 <!doctype html>
-<html lang="ms">
+<html lang="{{ lang }}">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Laporan · MIM ATTENDENCE</title>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 1.5rem; }
-    table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
-    th, td { border: 1px solid #ddd; padding: .5rem; text-align: left; }
-    th { background: #f3f3f3; }
-  </style>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t('report') }} · MIM ATTENDENCE</title>
+  {% include '_pwa_head.html' %}
 </head>
 <body>
-  <h1>Laporan Kehadiran</h1>
-  <p><a href="{{ url_for('index', day=day) }}">← Kembali</a> · Hari {{ day }} · {{ rows|length }} rekod · jumlah orang {{ total_people }}</p>
+  <h1>{{ t('report') }}</h1>
+  {% include '_nav.html' %}
+  <p><a href="{{ url_for('index', day=day) }}">← {{ t('back') }}</a> · {{ t('day') }} {{ day }} · {{ rows|length }} {{ t('records') }} · {{ t('total_people') }} {{ total_people }}</p>
   <table>
-    <thead><tr><th>Nama</th><th>Peranan</th><th>Check-in</th><th>Check-out</th><th>Nota</th></tr></thead>
+    <thead><tr><th>{{ t('name') }}</th><th>{{ t('role') }}</th><th>Check-in</th><th>Check-out</th><th>{{ t('note') }}</th></tr></thead>
     <tbody>
       {% for r in rows %}
       <tr><td>{{ r['name'] }}</td><td>{{ r['role'] }}</td><td>{{ r['check_in'] or '—' }}</td><td>{{ r['check_out'] or '—' }}</td><td>{{ r['note'] }}</td></tr>
-      {% else %}
-      <tr><td colspan="5">Tiada rekod untuk hari ini.</td></tr>
-      {% endfor %}
+      {% else %}<tr><td colspan="5">{{ t('no_records') }}</td></tr>{% endfor %}
     </tbody>
   </table>
+  {% include '_pwa_foot.html' %}
 </body>
 </html>

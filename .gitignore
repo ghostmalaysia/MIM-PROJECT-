@@ -25,3 +25,9 @@ data-backups/
 *.env
 !*.example
 !*.example.json
+
+# build outputs
+node_modules/
+dist/
+android/
+*.log

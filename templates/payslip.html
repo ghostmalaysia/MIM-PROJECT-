@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t('payslip') }} · MIM ATTENDENCE</title>
+<style>
+body{margin:1.5rem;max-width:46rem}h1{font-size:1.4rem}table{margin:1rem 0}th{width:40%}.total{font-size:1.25rem;font-weight:bold}
+@media print{body{margin:0}.no-print{display:none}table{break-inside:avoid}}
+</style>
+{% include '_pwa_head.html' %}
+</head>
+<body>
+<p class="no-print"><a href="{{ url_for('my_payroll', **{'from': period_from, 'to': period_to}) }}">← {{ t('view_salary_status') }}</a></p>
+<p class="no-print"><button onclick="window.print()">{{ t('print') }}</button></p>
+{% include '_nav.html' %}
+<h1>{{ t('payslip') }} · MIM ATTENDENCE</h1>
+{% if row %}
+<p>{{ row['name'] }} · {{ row['role'] }} · {{ period_from }} – {{ period_to }}</p>
+<table>
+<tbody>
+<tr><th>{{ t('salary_type') }}</th><td>{{ row['salary_type'] or '—' }}</td></tr>
+<tr><th>{{ t('days_present') }}</th><td>{{ row['days_present'] }}</td></tr>
+<tr><th>{{ t('worked_hours') }}</th><td>{{ row['worked_hours'] }}</td></tr>
+<tr><th>{{ t('base_salary') }}</th><td>{{ row['base_salary'] }} {{ row['currency'] }}</td></tr>
+<tr><th>{{ t('base_pay') }}</th><td>{{ row['base_pay'] }} {{ row['currency'] }}</td></tr>
+<tr><th>{{ t('approved_ot') }}</th><td>{{ row['approved_ot_hours'] }}</td></tr>
+<tr><th>{{ t('ot_rate') }}</th><td>{{ row['ot_rate_per_hour'] }} {{ row['currency'] }}</td></tr>
+<tr><th>{{ t('ot_pay') }}</th><td>{{ row['ot_pay'] }} {{ row['currency'] }}</td></tr>
+<tr><th>{{ t('suggested_ot') }}</th><td>{{ row['suggested_ot_hours'] }}</td></tr>
+<tr><th>{{ t('record') }}</th><td>{{ row['note'] }}</td></tr>
+<tr><th>{{ t('gross_net') }}</th><td class="total">{{ row['gross_pay'] }} {{ row['currency'] }}</td></tr>
+</tbody>
+</table>
+<p class="warn">{{ t('payroll_warning') }}</p>
+<p class="muted">{{ t('generated_from', at=generated_at) }}</p>
+{% else %}<p>{{ t('no_slip') }}</p>{% endif %}
+{% include '_pwa_foot.html' %}
+</body>
+</html>

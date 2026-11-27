@@ -1,48 +1,86 @@
 <!doctype html>
-<html lang="ms">
+<html lang="{{ lang }}">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Peta Pekerja · MIM ATTENDENCE</title>
+<title>{{ t('map_title') }} · MIM ATTENDENCE</title>
+<style>body{margin:1rem}#map{height:70vh;min-height:420px;background:var(--soft)}</style>
+{% if not google_maps_key %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<style>body{font-family:system-ui,sans-serif;margin:1rem}#map{height:70vh;min-height:420px}.muted{color:#666}.warn{color:#900}</style>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endif %}
+{% include '_pwa_head.html' %}
 </head>
 <body>
-<h1>Peta Pekerja · MIM ATTENDENCE</h1>
-<p><a href="{{ url_for('index') }}">← Kehadiran</a> · <a href="{{ url_for('timeline') }}">Timeline waktu kerja</a> · <a href="{{ url_for('payroll_report') }}">Payroll</a></p>
-<p class="warn"><strong>Admin-only + consent; no production claim.</strong> GPS sensitif; kini admin auth optional + no CSRF + HTTPS production perlu. Data lokal `location_logs.csv`. GPS tak dijamin accuracy; tiada secrets. Tiada Google Maps key. Retention {{ retention.location_logs_days }} hari (dokumen; no auto purge sekarang).</p>
+<h1>{{ t('map_title') }} · MIM ATTENDENCE</h1>
+{% include '_nav.html' %}
+<p><a href="{{ url_for('index') }}">← {{ t('home') }}</a> · <a href="{{ url_for('timeline') }}">{{ t('timeline') }}</a> · <a href="{{ url_for('payroll_report') }}">{{ t('payroll') }}</a></p>
+<p class="warn"><strong>{{ t('map_admin_warn', days=retention.location_logs_days) }}</strong></p>
+<p class="muted">{% if google_maps_key %}{{ t('google_note') }}{% else %}{{ t('osm_note') }}{% endif %}</p>
+{% if not google_maps_key %}<p class="warn">{{ t('fallback_note') }}</p>{% endif %}
 <form method="get" action="{{ url_for('location_map') }}">
-  <label>Day <input type="date" name="day" value="{{ day }}"></label>
-  <label>Person
-    <select name="person_id"><option value="">Semua</option>{% for p in people %}<option value="{{ p['id'] }}" {% if person_id == p['id'] %}selected{% endif %}>{{ p['name'] }}</option>{% endfor %}</select>
-  </label><button type="submit">Tapis</button>
+  <label>{{ t('map_day') }} <input type="date" name="day" value="{{ day }}"></label>
+  <label>{{ t('map_person') }}
+    <select name="person_id"><option value="">{{ t('all') }}</option>{% for p in people %}<option value="{{ p['id'] }}" {% if person_id == p['id'] %}selected{% endif %}>{{ p['name'] }}</option>{% endfor %}</select>
+  </label><button type="submit">{{ t('filter_btn') }}</button>
 </form>
-<p class="muted">Markers latest: {{ count }} · history: {{ history_count }} · OSM Leaflet perlu internet tiles; no API key; no secrets.</p>
+<p class="muted">{{ t('map_latest') }}: {{ count }} · {{ t('map_history') }}: {{ history_count }}</p>
 <div id="map"></div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
-const map = L.map('map').setView([3.139, 101.6869], 11);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-}).addTo(map);
-const params = new URLSearchParams();
-{% if day %}params.set('day', {{ day|tojson }});{% endif %}
-{% if person_id %}params.set('person_id', {{ person_id|tojson }});{% endif %}
-function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-fetch('{{ url_for('api_locations') }}' + (params.toString() ? '?' + params.toString() : ''))
-  .then(r=>r.json()).then(data=>{
-    const latest = data.latest || [];
-    const bounds = [];
-    latest.forEach(p=>{
-      const m = L.marker([p.lat, p.lng]).addTo(map);
-      const html = '<b>'+escapeHtml(p.name)+'</b><br>'+escapeHtml(p.role||'')+
-        '<br>'+escapeHtml(p.timestamp||'')+'<br>'+escapeHtml(p.event||'')+
-        '<br>accuracy_m='+escapeHtml(p.accuracy_m)+'<br>'+p.lat+', '+p.lng+
-        (p.note ? '<br>'+escapeHtml(p.note) : '');
-      m.bindPopup(html);
-      bounds.push([p.lat, p.lng]);
-    });
-    if (bounds.length) map.fitBounds(bounds, {padding:[30,30], maxZoom:16});
-  }).catch(e=>console.error(e));
+const query = new URLSearchParams();
+{% if day %}query.set('day', {{ day|tojson }});{% endif %}
+{% if person_id %}query.set('person_id', {{ person_id|tojson }});{% endif %}
+const endpoint = '{{ url_for('api_locations') }}' + (query.toString() ? '?' + query.toString() : '');
+
+function infoNode(p) {
+  const el = document.createElement('div');
+  [
+    p.name || '', p.role || '', p.timestamp || '', p.event || '',
+    'accuracy_m=' + p.accuracy_m, p.lat + ', ' + p.lng, p.note || ''
+  ].forEach(line => {
+    const div = document.createElement('div');
+    div.textContent = line;
+    el.appendChild(div);
+  });
+  return el;
+}
+fetch(endpoint).then(r => r.json()).then(data => {
+  const points = (data.latest || []).map(p => ({
+    lat: Number(p.lat), lng: Number(p.lng), name: p.name || '', role: p.role || '',
+    timestamp: p.timestamp || '', event: p.event || '', accuracy_m: p.accuracy_m,
+    note: p.note || ''
+  })).filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  {% if google_maps_key %}
+  const map = new google.maps.Map(document.getElementById('map'), {
+    center: {lat: 3.139, lng: 101.6869}, zoom: 11
+  });
+  const bounds = new google.maps.LatLngBounds();
+  points.forEach(p => {
+    const pos = {lat: p.lat, lng: p.lng};
+    const marker = new google.maps.Marker({position: pos, map: map, title: p.name});
+    marker.addListener('click', () => new google.maps.InfoWindow({content: infoNode(p)}).open(map, marker));
+    bounds.extend(pos);
+  });
+  if (points.length) map.fitBounds(bounds, 30);
+  {% else %}
+  const map = L.map('map').setView([3.139, 101.6869], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+  const group = L.featureGroup().addTo(map);
+  points.forEach(p => {
+    L.marker([p.lat, p.lng]).bindPopup(infoNode(p)).addTo(group);
+  });
+  if (points.length) map.fitBounds(group.getBounds(), {padding: [30, 30]});
+  {% endif %}
+}).catch(err => console.error(err));
+{% if google_maps_key %}
+window.initMap = function () {};
+{% endif %}
 </script>
-</body></html>
+{% if google_maps_key %}
+<script src="https://maps.googleapis.com/maps/api/js?key={{ google_maps_key|urlencode }}&amp;v=weekly&amp;callback=initMap" async defer></script>
+{% endif %}
+{% include '_pwa_foot.html' %}
+</body>
+</html>

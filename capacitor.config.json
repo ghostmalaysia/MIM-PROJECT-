@@ -1,0 +1,12 @@
+{
+  "appId": "com.mim.attendence",
+  "appName": "MIM ATTENDENCE",
+  "webDir": "static",
+  "server": {
+    "url": "http://192.168.1.10:5000",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

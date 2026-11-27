@@ -1,0 +1,11 @@
+{% set role_label = 'admin' if session.get('mim_role') == 'admin' else 'staff' if session.get('mim_role') == 'worker' else '' %}
+<p class="muted">
+{% if role_label %}<span class="role-badge">{{ role_label }}</span> · {% endif %}
+<a href="{{ url_for('index') }}">{{ t('home') }}</a> ·
+{% if session.get('mim_role') == 'admin' %}
+<a href="{{ url_for('admin_console') }}">{{ t('console') }}</a> · <a href="{{ url_for('admin_files') }}">{{ t('view_files') }}</a> · <a href="{{ url_for('accounts_page') }}">{{ t('accounts') }}</a> · <a href="{{ url_for('payroll_report') }}">{{ t('payroll') }}</a> · <a href="{{ url_for('location_map') }}">{{ t('map') }}</a> · <a href="{{ url_for('timeline') }}">{{ t('timeline') }}</a> ·
+{% else %}
+<a href="{{ url_for('my_profile') }}">{{ t('profile') }}</a> · <a href="{{ url_for('my_payroll') }}">{{ t('my_salary') }}</a> · <a href="{{ url_for('worker_page') }}">{{ t('clock_gps') }}</a> ·
+{% endif %}
+<a href="{{ url_for('logout') }}">{{ t('logout') }} ({{ session.get('mim_user', '') }})</a>
+</p>

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ t('login') }} · MIM ATTENDENCE</title>
+<style>body{margin:1.5rem;max-width:30rem}input{display:block;width:100%;box-sizing:border-box;margin:.3rem 0}button{padding:.5rem 1rem}</style>
+{% include '_pwa_head.html' %}
+</head>
+<body>
+<h1>{{ t('login') }}</h1>
+<p class="muted">{{ t('login_note') }}</p>
+{% if error %}<p class="warn">{{ error }}</p>{% endif %}
+<form method="post">
+  <label>{{ t('username') }} <input name="username" autocomplete="username" required></label>
+  <label>{{ t('password') }} <input name="password" type="password" autocomplete="current-password" required></label>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit">{{ t('sign_in') }}</button>
+</form>
+<p><button type="button" id="passkeyLogin">{{ t('sign_in_passkey') }}</button></p>
+<p id="passkeyStatus" class="warn"></p>
+<p class="muted">{{ t('login_hint') }}</p>
+{% if needs_bootstrap %}<p><a href="{{ url_for('admin_bootstrap') }}">{{ t('need_bootstrap') }}</a></p>{% endif %}
+<script src="{{ url_for('static', filename='webauthn.js') }}"></script>
+<script>
+document.getElementById('passkeyLogin').addEventListener('click', async function () {
+  const status = document.getElementById('passkeyStatus');
+  status.textContent = '';
+  try {
+    const username = document.querySelector('input[name="username"]').value.trim();
+    const result = await window.MIMWebAuthn.loginWithPasskey(username);
+    window.location.href = result.redirect || '/';
+  } catch (err) {
+    status.textContent = err.message || '{{ t('wrong_login') }}';
+  }
+});
+</script>
+{% include '_pwa_foot.html' %}
+</body>
+</html>
