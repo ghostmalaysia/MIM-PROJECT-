@@ -151,8 +151,15 @@ async function register() {
 async function signIn() {
   const email = q('#email').value.trim();
   const password = q('#password').value;
-  const { error } = await db.auth.signInWithPassword({ email, password });
+  const { data, error } = await db.auth.signInWithPassword({ email, password });
   if (error) return setNotice(error.message, 'err');
+  authUser = data.user;
+  const { data: existing } = await db.from('mim_profiles').select('id').eq('id', authUser.id).maybeSingle();
+  if (!existing) {
+    const username = email.split('@')[0].replace(/[^a-z0-9._-]/g, '').slice(0, 60);
+    await db.rpc('mim_bootstrap_admin', { p_username: username });
+  }
+  await loadProfile();
   notice = '';
   render();
 }
