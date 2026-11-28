@@ -39,5 +39,8 @@ ${app}
 </html>
 `;
 
+fs.mkdirSync('docs', { recursive: true });
 fs.writeFileSync('supabase-app/index.html', html);
-process.stdout.write(`built supabase-app/index.html (${html.length} bytes)\n`);
+fs.writeFileSync('docs/index.html', html);
+fs.writeFileSync('docs/.nojekyll', '');
+process.stdout.write(`built supabase-app/index.html + docs/index.html (${html.length} bytes)\n`);
