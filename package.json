@@ -8,7 +8,8 @@
     "apk:build": "cap sync android && gradle -p android assembleDebug",
     "desktop": "electron desktop/main.js",
     "desktop:win": "electron-builder --win --x64",
-    "desktop:dir": "electron-builder --win --dir"
+    "desktop:dir": "electron-builder --win --dir",
+    "build:supabase": "node scripts/build-supabase-standalone.js"
   },
   "devDependencies": {
     "@capacitor/android": "^7.0.0",

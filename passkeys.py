@@ -1,12 +1,12 @@
 """MIM ATTENDENCE - simpan credential passkey/WebAuthn (bukan password)."""
 
 import csv
-import io
 import os
-import shutil
 from datetime import datetime
 
 from webauthn.helpers import base64url_to_bytes, bytes_to_base64url
+
+import storage_lock
 
 FIELDS = ["username", "credential_id", "public_key", "sign_count", "created_at"]
 
@@ -16,16 +16,11 @@ def path_for(data_dir):
 
 
 def _atomic_write(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if os.path.exists(path):
-        try:
-            shutil.copy2(path, path + ".bak")
-        except OSError:
-            pass
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="") as fh:
-        fh.write(text)
-    os.replace(tmp, path)
+    storage_lock.atomic_write(path, text)
+
+
+def _mutate(data_dir, mutate):
+    return storage_lock.mutate_csv(path_for(data_dir), FIELDS, mutate)
 
 
 def load(data_dir):
@@ -37,12 +32,8 @@ def load(data_dir):
 
 
 def save(data_dir, rows):
-    buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=FIELDS)
-    writer.writeheader()
-    for row in rows:
-        writer.writerow({f: row.get(f, "") for f in FIELDS})
-    _atomic_write(path_for(data_dir), buf.getvalue())
+    with storage_lock.locked(path_for(data_dir)):
+        storage_lock.write_csv_unlocked(path_for(data_dir), FIELDS, rows)
 
 
 def for_user(data_dir, username):
@@ -51,26 +42,30 @@ def for_user(data_dir, username):
 
 
 def add(data_dir, username, credential_id, public_key, sign_count=0):
-    rows = load(data_dir)
     cid = bytes_to_base64url(credential_id)
-    rows = [r for r in rows if not (r["username"] == username and r["credential_id"] == cid)]
-    rows.append({
-        "username": username,
-        "credential_id": cid,
-        "public_key": bytes_to_base64url(public_key),
-        "sign_count": str(int(sign_count or 0)),
-        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-    })
-    save(data_dir, rows)
+
+    def mutate(rows):
+        rows[:] = [r for r in rows if not (r["username"] == username and r["credential_id"] == cid)]
+        rows.append({
+            "username": username,
+            "credential_id": cid,
+            "public_key": bytes_to_base64url(public_key),
+            "sign_count": str(int(sign_count or 0)),
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        })
+
+    _mutate(data_dir, mutate)
 
 
 def update_sign_count(data_dir, credential_id, sign_count):
     cid = bytes_to_base64url(credential_id)
-    rows = load(data_dir)
-    for row in rows:
-        if row["credential_id"] == cid:
-            row["sign_count"] = str(int(sign_count or 0))
-    save(data_dir, rows)
+
+    def mutate(rows):
+        for row in rows:
+            if row["credential_id"] == cid:
+                row["sign_count"] = str(int(sign_count or 0))
+
+    _mutate(data_dir, mutate)
 
 
 def credential_bytes(row):

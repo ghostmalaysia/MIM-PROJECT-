@@ -12,7 +12,6 @@ import io
 import json
 import os
 import re
-import shutil
 from datetime import date, datetime
 
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
@@ -20,6 +19,7 @@ from flask import Flask, Response, abort, jsonify, redirect, render_template, re
 import auth
 import passkeys
 import payroll
+import storage_lock
 import tracking
 from webauthn import (generate_authentication_options, generate_registration_options,
                       verify_authentication_response, verify_registration_response)
@@ -142,37 +142,20 @@ def ensure_data_files():
 
 
 def _atomic_write(path, text):
-    """Tulis ke tmp + replace; backup `.bak` kalau ada file sedia ada."""
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if os.path.exists(path):
-        try:
-            shutil.copy2(path, path + ".bak")
-        except OSError:
-            pass
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="") as fh:
-        fh.write(text)
-    os.replace(tmp, path)
+    storage_lock.atomic_write(path, text)
 
 
 def _read_csv(path, fields):
-    if not os.path.exists(path):
-        return []
-    with open(path, encoding="utf-8", newline="") as fh:
-        reader = csv.DictReader(fh)
-        rows = []
-        for row in reader:
-            rows.append({f: (row.get(f) or "").strip() for f in fields})
-        return rows
+    return storage_lock.read_csv(path, fields)
 
 
 def _write_csv(path, fields, rows):
-    buf = io.StringIO()
-    writer = csv.DictWriter(buf, fieldnames=fields)
-    writer.writeheader()
-    for r in rows:
-        writer.writerow({f: r.get(f, "") for f in fields})
-    _atomic_write(path, buf.getvalue())
+    with storage_lock.locked(path):
+        storage_lock.write_csv_unlocked(path, fields, rows)
+
+
+def _mutate_csv(path, fields, mutate):
+    return storage_lock.mutate_csv(path, fields, mutate)
 
 
 def load_people():
@@ -495,8 +478,9 @@ def add_person():
     name = clean(request.form.get("name"), MAX_NAME)
     role = clean(request.form.get("role"), MAX_ROLE)
     if name:
-        people = load_people()
-        if _person_names_unique_ok(people, name):
+        def mutate(people):
+            if not _person_names_unique_ok(people, name):
+                return False
             row = {
                 "id": str(_next_id(people)),
                 "name": name,
@@ -504,14 +488,15 @@ def add_person():
                 "created_at": now_str(),
             }
             row.update(person_extra(request.form))
-            try:
-                photo = save_person_photo(row["id"], request.files.get("photo"))
-                if photo:
-                    row["photo_file"] = photo
-            except ValueError as exc:
-                return redirect(url_for("index", error=str(exc)))
+            photo = save_person_photo(row["id"], request.files.get("photo"))
+            if photo:
+                row["photo_file"] = photo
             people.append(row)
-            save_people(people)
+
+        try:
+            _mutate_csv(PEOPLE_CSV, PEOPLE_FIELDS, mutate)
+        except ValueError as exc:
+            return redirect(url_for("index", error=str(exc)))
     return redirect(url_for("index"))
 
 
@@ -521,21 +506,24 @@ def edit_person(person_id):
     name = clean(request.form.get("name"), MAX_NAME)
     role = clean(request.form.get("role"), MAX_ROLE)
     if name:
-        people = load_people()
-        if _person_names_unique_ok(people, name, ignore_id=person_id):
+        def mutate(people):
+            if not _person_names_unique_ok(people, name, ignore_id=person_id):
+                return False
             for p in people:
-                if p["id"] == str(person_id):
-                    p["name"] = name
-                    p["role"] = role
-                    p.update(person_extra(request.form))
-                    try:
-                        photo = save_person_photo(p["id"], request.files.get("photo"))
-                        if photo:
-                            p["photo_file"] = photo
-                    except ValueError as exc:
-                        return redirect(url_for("index", error=str(exc)))
-                    break
-            save_people(people)
+                if p["id"] != str(person_id):
+                    continue
+                p["name"] = name
+                p["role"] = role
+                p.update(person_extra(request.form))
+                photo = save_person_photo(p["id"], request.files.get("photo"))
+                if photo:
+                    p["photo_file"] = photo
+                break
+
+        try:
+            _mutate_csv(PEOPLE_CSV, PEOPLE_FIELDS, mutate)
+        except ValueError as exc:
+            return redirect(url_for("index", error=str(exc)))
     return redirect(url_for("index"))
 
 
@@ -543,28 +531,34 @@ def edit_person(person_id):
 @admin_required
 def delete_person(person_id):
     pid = str(person_id)
-    for person in load_people():
-        if person["id"] == pid:
-            remove_person_photo(person["photo_file"])
-    people = [p for p in load_people() if p["id"] != pid]
-    save_people(people)
-    attendance = [a for a in load_attendance() if a["person_id"] != pid]
-    save_attendance(attendance)
+    with storage_lock.locked(PEOPLE_CSV), storage_lock.locked(ATTENDANCE_CSV):
+        people = _read_csv(PEOPLE_CSV, PEOPLE_FIELDS)
+        for person in people:
+            if person["id"] == pid:
+                remove_person_photo(person["photo_file"])
+        storage_lock.write_csv_unlocked(PEOPLE_CSV, PEOPLE_FIELDS,
+                                        [p for p in people if p["id"] != pid])
+        attendance = _read_csv(ATTENDANCE_CSV, ATTENDANCE_FIELDS)
+        storage_lock.write_csv_unlocked(ATTENDANCE_CSV, ATTENDANCE_FIELDS,
+                                        [a for a in attendance if a["person_id"] != pid])
     return redirect(url_for("index"))
 
 
-def _upsert_attendance(person_id, day, field, value):
+def _upsert_attendance(person_id, day, field, value, note_tag=None):
     pid = str(person_id)
-    attendance = load_attendance()
-    for a in attendance:
-        if a["person_id"] == pid and a["day"] == day:
-            a[field] = value
-            save_attendance(attendance)
-            return
-    row = {f: "" for f in ATTENDANCE_FIELDS}
-    row.update({"id": str(_next_id(attendance)), "person_id": pid, "day": day, field: value})
-    attendance.append(row)
-    save_attendance(attendance)
+
+    def mutate(rows):
+        row = next((a for a in rows if a["person_id"] == pid and a["day"] == day), None)
+        if row is None:
+            row = {f: "" for f in ATTENDANCE_FIELDS}
+            row.update({"id": str(_next_id(rows)), "person_id": pid, "day": day})
+            rows.append(row)
+        row[field] = value
+        if note_tag and note_tag not in row.get("note", ""):
+            existing = row.get("note", "")
+            row["note"] = (existing + " | " + note_tag) if existing else note_tag
+
+    _mutate_csv(ATTENDANCE_CSV, ATTENDANCE_FIELDS, mutate)
 
 
 @app.route("/person/<int:person_id>/checkin", methods=["POST"])
@@ -1110,15 +1104,10 @@ def worker_clockin():
         return jsonify({"ok": False, "error": "person_id diperlukan"}), 400
     day = valid_day(request.form.get("day")) or tracking.today_str()
     try:
-        _upsert_attendance(person_id, day, "check_in", now_str())
+        note_tag = None
         if fallback_reason is not None:
-            tag = "Fallback tanpa fingerprint: " + (fallback_reason or "peranti tiada fingerprint")
-            attendance = load_attendance()
-            row = next((a for a in attendance if a["person_id"] == person_id and a["day"] == day), None)
-            if row and tag not in row.get("note", ""):
-                existing = row.get("note", "")
-                row["note"] = (existing + " | " + tag) if existing else tag
-                save_attendance(attendance)
+            note_tag = "Fallback tanpa fingerprint: " + (fallback_reason or "peranti tiada fingerprint")
+        _upsert_attendance(person_id, day, "check_in", now_str(), note_tag=note_tag)
         loc = _record_worker_gps(person_id, "clock_in", request.form)
     except (ValueError, PermissionError) as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
@@ -1224,29 +1213,32 @@ def admin_set_salary():
     """ADMIN SAJA (auth belum): masuk gaji + OT per jam. Tiada worker route."""
     person_id = request.form.get("person_id", "").strip()
     if person_id:
-        rows = load_salary()
         salary_type = request.form.get("salary_type", "monthly").strip().lower()
         if salary_type not in payroll.SALARY_TYPES:
             salary_type = "monthly"
-        new = {
-            "id": str(_next_id(rows)),
-            "person_id": person_id,
-            "currency": clean(request.form.get("currency"), 8) or "MYR",
-            "salary_type": salary_type,
-            "base_salary": request.form.get("base_salary", "0").strip() or "0",
-            "ot_rate_per_hour": request.form.get("ot_rate_per_hour", "0").strip() or "0",
-            "standard_hours_per_day": request.form.get("standard_hours_per_day", str(tracking.STANDARD_HOURS_PER_DAY)).strip(),
-            "effective_from": clean(request.form.get("effective_from"), 10),
-            "note": clean(request.form.get("note"), MAX_NOTE),
-        }
-        # validasi admin: salary + OT/jam numerik >= 0; salary_type sah
-        if not (_is_money(new["base_salary"]) and _is_money(new["ot_rate_per_hour"])
-                and _is_money(new["standard_hours_per_day"] or "0")):
+        base_salary = request.form.get("base_salary", "0").strip() or "0"
+        ot_rate = request.form.get("ot_rate_per_hour", "0").strip() or "0"
+        standard_hours = request.form.get("standard_hours_per_day", str(tracking.STANDARD_HOURS_PER_DAY)).strip()
+        if not (_is_money(base_salary) and _is_money(ot_rate) and _is_money(standard_hours or "0")):
             return redirect(url_for("payroll_report"))
-        # ganti rekod salary sedia ada untuk person_id + effective_from, atau append
-        rows = [r for r in rows if not (r["person_id"] == person_id and r["effective_from"] == new["effective_from"])]
-        rows.append(new)
-        save_salary(rows)
+
+        def mutate(rows):
+            new = {
+                "id": str(_next_id(rows)),
+                "person_id": person_id,
+                "currency": clean(request.form.get("currency"), 8) or "MYR",
+                "salary_type": salary_type,
+                "base_salary": base_salary,
+                "ot_rate_per_hour": ot_rate,
+                "standard_hours_per_day": standard_hours,
+                "effective_from": clean(request.form.get("effective_from"), 10),
+                "note": clean(request.form.get("note"), MAX_NOTE),
+            }
+            rows[:] = [r for r in rows if not (r["person_id"] == person_id
+                                               and r["effective_from"] == new["effective_from"])]
+            rows.append(new)
+
+        _mutate_csv(SALARY_CSV, SALARY_FIELDS, mutate)
     return redirect(url_for("payroll_report"))
 
 
@@ -1257,23 +1249,25 @@ def admin_set_ot():
     person_id = request.form.get("person_id", "").strip()
     day = valid_day(request.form.get("day"))
     if person_id:
-        rows = load_ot()
         ot_hours = request.form.get("ot_hours", "0").strip() or "0"
-        approved = "1" if request.form.get("approved") in ("1", "true", "ya", "yes", "on") else "0"
-        new = {
-            "id": str(_next_id(rows)),
-            "person_id": person_id,
-            "day": day,
-            "ot_hours": ot_hours,
-            "approved": approved,
-            "approved_by": clean(request.form.get("approved_by"), MAX_NAME),
-            "note": clean(request.form.get("note"), MAX_NOTE),
-        }
         if not _is_money(ot_hours):
             return redirect(url_for("payroll_report", **{"from": request.args.get("from", ""), "to": request.args.get("to", "")}))
-        rows = [r for r in rows if not (r["person_id"] == person_id and r["day"] == day)]
-        rows.append(new)
-        save_ot(rows)
+        approved = "1" if request.form.get("approved") in ("1", "true", "ya", "yes", "on") else "0"
+
+        def mutate(rows):
+            new = {
+                "id": str(_next_id(rows)),
+                "person_id": person_id,
+                "day": day,
+                "ot_hours": ot_hours,
+                "approved": approved,
+                "approved_by": clean(request.form.get("approved_by"), MAX_NAME),
+                "note": clean(request.form.get("note"), MAX_NOTE),
+            }
+            rows[:] = [r for r in rows if not (r["person_id"] == person_id and r["day"] == day)]
+            rows.append(new)
+
+        _mutate_csv(OT_CSV, OT_FIELDS, mutate)
     return redirect(url_for("payroll_report", **{"from": request.args.get("from", ""), "to": request.args.get("to", "")}))
 
 

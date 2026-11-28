@@ -4,11 +4,10 @@ App map guna OpenStreetMap/Leaflet (free) atau Google Maps bila API key dari env
 Privacy: consent + admin-only + retention; tiada production claim.
 """
 
-import csv
-import io
 import os
-import shutil
 from datetime import date, datetime, time
+
+import storage_lock
 
 DAY_FMT = "%Y-%m-%d"
 TIME_FMT = "%Y-%m-%d %H:%M:%S"
@@ -35,32 +34,20 @@ ATTENDANCE_FIELDS = ["id", "person_id", "day", "check_in", "check_out", "note"]
 
 
 def _read(path, fields):
-    if not os.path.exists(path):
-        return []
-    with open(path, encoding="utf-8", newline="") as fh:
-        return [{f: (row.get(f) or "").strip() for f in fields} for row in csv.DictReader(fh)]
+    return storage_lock.read_csv(path, fields)
 
 
 def _atomic_write(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if os.path.exists(path):
-        try:
-            shutil.copy2(path, path + ".bak")
-        except OSError:
-            pass
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="") as fh:
-        fh.write(text)
-    os.replace(tmp, path)
+    storage_lock.atomic_write(path, text)
 
 
 def _write_csv(path, fields, rows):
-    buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=fields)
-    w.writeheader()
-    for r in rows:
-        w.writerow({f: r.get(f, "") for f in fields})
-    _atomic_write(path, buf.getvalue())
+    with storage_lock.locked(path):
+        storage_lock.write_csv_unlocked(path, fields, rows)
+
+
+def _mutate(path, fields, mutate):
+    return storage_lock.mutate_csv(path, fields, mutate)
 
 
 def _num(value):
@@ -132,16 +119,18 @@ def has_gps_consent(data_dir, person_id):
 
 def set_gps_consent(data_dir, person_id, consent_gps, notice_version=NOTICE_VERSION):
     path = os.path.join(data_dir, "consent.csv")
-    rows = _read(path, CONSENT_FIELDS)
     pid = str(person_id)
-    rows = [r for r in rows if r["person_id"] != pid]
-    rows.append({
-        "person_id": pid,
-        "consent_gps": "1" if _truthy(str(consent_gps)) else "0",
-        "consent_at": now_str(),
-        "notice_version": notice_version,
-    })
-    _write_csv(path, CONSENT_FIELDS, rows)
+
+    def mutate(rows):
+        rows[:] = [r for r in rows if r["person_id"] != pid]
+        rows.append({
+            "person_id": pid,
+            "consent_gps": "1" if _truthy(str(consent_gps)) else "0",
+            "consent_at": now_str(),
+            "notice_version": notice_version,
+        })
+
+    _mutate(path, CONSENT_FIELDS, mutate)
 
 
 def valid_location(lat, lng, accuracy_m=None):
@@ -169,22 +158,24 @@ def record_location(data_dir, person_id, lat, lng, accuracy_m=None, timestamp=No
     if require_consent and not has_gps_consent(data_dir, person_id):
         raise PermissionError("GPS consent diperlukan")
     path = os.path.join(data_dir, "location_logs.csv")
-    rows = _read(path, LOCATION_FIELDS)
-    row = {
-        "id": str(_next_id(rows)),
-        "person_id": str(person_id),
-        "timestamp": ts,
-        "day": day,
-        "lat": str(float(lat)),
-        "lng": str(float(lng)),
-        "accuracy_m": str(float(accuracy_m or 0)),
-        "source": (source or "browser_gps")[:80],
-        "event": event,
-        "note": (note or "")[:500],
-    }
-    rows.append(row)
-    _write_csv(path, LOCATION_FIELDS, rows)
-    return row
+
+    def mutate(rows):
+        row = {
+            "id": str(_next_id(rows)),
+            "person_id": str(person_id),
+            "timestamp": ts,
+            "day": day,
+            "lat": str(float(lat)),
+            "lng": str(float(lng)),
+            "accuracy_m": str(float(accuracy_m or 0)),
+            "source": (source or "browser_gps")[:80],
+            "event": event,
+            "note": (note or "")[:500],
+        }
+        rows.append(row)
+        return row
+
+    return _mutate(path, LOCATION_FIELDS, mutate)
 
 
 def worked_hours(check_in, check_out):
@@ -215,17 +206,19 @@ def apply_auto_checkout(data_dir, day=None, at=AUTO_CHECKOUT_TIME, source="auto_
     """Auto checkout missing check_out at day 17:30. No OT auto-pay; no source column; note append."""
     day = day or today_str()
     att_path = os.path.join(data_dir, "attendance.csv")
-    attendance = _read(att_path, ATTENDANCE_FIELDS)
     stamp = f"{day} {_hm(at).strftime('%H:%M')}:00"
     changed = []
-    for a in attendance:
-        if a["day"] != day or not a["check_in"] or a["check_out"]:
-            continue
-        a["check_out"] = stamp
-        a["note"] = (a["note"] + " " + f"[auto checkout {at} {source}]").strip()
-        changed.append(a["id"])
-    if changed:
-        _write_csv(att_path, ATTENDANCE_FIELDS, attendance)
+
+    def mutate(rows):
+        for a in rows:
+            if a["day"] != day or not a["check_in"] or a["check_out"]:
+                continue
+            a["check_out"] = stamp
+            a["note"] = (a["note"] + " " + f"[auto checkout {at} {source}]").strip()
+            changed.append(a["id"])
+        return changed or False
+
+    _mutate(att_path, ATTENDANCE_FIELDS, mutate)
     return {"day": day, "at": at, "changed_ids": changed, "count": len(changed), "note": "OT suggested; admin approve ot.csv"}
 
 

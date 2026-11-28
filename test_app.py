@@ -4,6 +4,7 @@ import io
 import os
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 # Guna data dir sementara sebelum import app.
@@ -78,6 +79,18 @@ class AttendenceCsvTest(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertTrue(rows[0]["check_in"])
         self.assertTrue(rows[0]["check_out"])
+
+    def test_concurrent_clockins_do_not_lose_rows(self):
+        day = app.today_str()
+        names = [f"Worker{i:02d}" for i in range(24)]
+        for name in names:
+            self._add(name)
+        pids = [self._pid(name) for name in names]
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(lambda pid: app._upsert_attendance(pid, day, "check_in", app.now_str()), pids))
+        rows = [a for a in app.load_attendance() if a["day"] == day and a["check_in"]]
+        self.assertEqual(len(rows), len(names))
+        self.assertEqual(len({a["person_id"] for a in rows}), len(names))
 
     def test_invalid_day_falls_back_to_today(self):
         self.assertEqual(app.valid_day("not-a-date"), app.today_str())

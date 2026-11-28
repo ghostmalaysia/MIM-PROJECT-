@@ -52,19 +52,6 @@ def _read(path, fields):
         return [{f: (row.get(f) or "").strip() for f in fields} for row in csv.DictReader(fh)]
 
 
-def _write(path, fields, rows):
-    import io
-    buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=fields)
-    w.writeheader()
-    for r in rows:
-        w.writerow({f: r.get(f, "") for f in fields})
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="") as fh:
-        fh.write(buf.getvalue())
-    os.replace(tmp, path)
-
-
 def _parse_day(value):
     try:
         return date.fromisoformat(value)
