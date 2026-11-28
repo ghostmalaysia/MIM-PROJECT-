@@ -287,6 +287,10 @@ insert into storage.buckets (id, name, public)
 values ('mim-photos', 'mim-photos', false)
 on conflict (id) do nothing;
 
+insert into storage.buckets (id, name, public)
+values ('web', 'web', true)
+on conflict (id) do update set public = true;
+
 alter table public.mim_people enable row level security;
 alter table public.mim_profiles enable row level security;
 alter table public.mim_attendance enable row level security;
